@@ -1,50 +1,51 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# LectaNotes AI Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Audio-to-Intelligence Pipeline
+Every lecture recording must flow through a structured transformation pipeline: audio capture → transcription → semantic analysis → note generation → user delivery. Each stage MUST be independently testable and replaceable. No stage may silently degrade input quality; failures MUST be surfaced with recovery guidance to the user.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. React-First User Experience
+The web frontend is the primary delivery surface for academic value. All features MUST be accessible via the React UI before CLI-only variants are considered. UI must prioritize clarity and student accessibility: readable typography, logical note hierarchy, fast search, and offline-capable summaries. Accessibility standards (WCAG 2.1 AA minimum) are non-negotiable.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. High-Concurrency Backend Contract
+The Node.js backend MUST support concurrent lecture processing without memory leaks or dropped requests. Design all endpoints with horizontal scalability in mind: stateless service layer, persistent session state in external storage, structured logging for distributed tracing. Performance benchmarks (target: handle 50+ concurrent uploads) MUST be verified before feature freeze.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Test-First, Spec-Driven (NON-NEGOTIABLE)
+Every feature begins with user acceptance criteria, moves to test design (unit + integration), approval, then implementation. TDD cycle is mandatory: Red → Green → Refactor. Integration tests MUST cover: transcription accuracy gates, note coherence validation, multi-user concurrent uploads, front-end to back-end contract compliance.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Semantic Integrity & Accuracy Metrics
+Transcription and note quality are core value propositions. MUST enforce: (a) Confidence scoring on transcribed segments (flag low-confidence audio); (b) Automated note summary validation (outline structure, vocabulary level appropriateness); (c) User feedback loop integration (student ratings → model retraining triggers). No notes leave the system without quality metadata.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### VI. Versioning & Breaking Change Protocol
+Use MAJOR.MINOR.PATCH versioning. MAJOR: removal of transcription engine, API contract breaks, or note structure incompatibility. MINOR: new summarization strategy, additional metadata fields, UI layout changes. PATCH: bug fixes, performance improvements, security patches. API v1, v2, etc. must coexist during deprecation windows.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## Technology Stack & Constraints
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+**Frontend**: React 18+, TypeScript, accessible component library (e.g., Radix UI or MUI). All pages MUST be responsive (mobile-first) and progressively enhanced.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+**Backend**: Node.js 18+, Express or Fastify, PostgreSQL for persistence, Redis for caching/session state. Transcription service (e.g., OpenAI Whisper, Google Cloud Speech-to-Text) via pluggable adapter.
+
+**DevOps**: Docker for containerization, GitHub Actions for CI/CD, semantic versioning tags, automated security scanning (SAST/dependency checks).
+
+**Performance Floors**: Page load <2.5s (LCP), API response <500ms (p95), concurrent upload handling 50+ simultaneous requests.
+
+## Development Workflow
+
+1. **Issue Triage**: All feature requests & bugs start as GitHub issues with acceptance criteria or reproduction steps.
+2. **Spec-Driven Design**: Contributor writes test specification (test names, assertions, edge cases) in PR description before code.
+3. **Code Review Gate**: Reviewers verify (a) test coverage ≥85% for new logic, (b) no API contracts broken, (c) accessibility compliance, (d) performance benchmarks met.
+4. **Automated Checks**: CI MUST pass (linting, unit tests, integration tests, security scan) before merge.
+5. **Deployment**: Merge to main triggers staging deployment; production releases are tagged and manual.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This Constitution is the source of truth for project principles and technical standards. All PRs MUST reference which principle(s) they uphold or which governance rule they satisfy. Amendments require:
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+- **Minor clarifications** (wording, example additions): Single approval + update `LAST_AMENDED_DATE`.
+- **Principle additions or modifications**: Issue discussion, proof-of-concept PR, explicit ratification (recorded in commit message), then version bump.
+- **Principle removals**: Issue discussion with migration plan, deprecation window, explicit ratification, MAJOR version bump.
+
+All developers MUST read this Constitution before their first contribution. Architectural decisions exceeding 4 hours of work MUST be pre-approved against these principles in an RFC (Request for Comments) issue.
+
+**Version**: 1.0.0 | **Ratified**: 2026-02-21 | **Last Amended**: 2026-02-21

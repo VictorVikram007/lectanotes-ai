@@ -1,0 +1,830 @@
+openapi: 3.0.0
+info:
+  title: LectaNotes AI API
+  description: |
+    AI-powered lecture notes generation system.
+    Transform audio lectures into structured, searchable smart notes using Whisper STT and Cerebras AI.
+  version: 1.0.0
+  contact:
+    name: LectaNotes AI Support
+    url: https://lectanotes.ai/support
+
+servers:
+  - url: https://api.lectanotes.ai/api/v1
+    description: Production API
+  - url: http://localhost:3000/api/v1
+    description: Local development
+
+tags:
+  - name: Authentication
+    description: User login, token management
+  - name: Lectures
+    description: Upload, retrieve, manage lecture audio files
+  - name: Transcriptions
+    description: Speech-to-text transcription retrieval and status
+  - name: Summaries
+    description: AI-generated summaries, key concepts, outlines
+  - name: Notes
+    description: View, search, retrieve formatted notes
+  - name: Sharing
+    description: Share notes via email invitations
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token from /auth/login endpoint
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Error code (e.g., "VALIDATION_ERROR", "AUTH_ERROR", "NOT_FOUND")
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          description: Optional detailed error information
+      example:
+        code: "VALIDATION_ERROR"
+        message: "File size exceeds 500 MB limit"
+        details: { file_size_mb: 512 }
+
+    User:
+      type: object
+      required: [id, email, full_name, education_level]
+      properties:
+        id:
+          type: integer
+          description: Unique user identifier
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        education_level:
+          type: string
+          enum: [high_school, college, graduate, professional]
+        institution:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Lecture:
+      type: object
+      required: [id, user_id, file_name, status, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        file_name:
+          type: string
+          description: Original filename
+        file_size_bytes:
+          type: integer
+        audio_duration_seconds:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        course_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [uploading, uploaded, transcribing, transcribed, summarizing, complete, failed]
+          description: Processing pipeline status
+        processing_error_message:
+          type: string
+          nullable: true
+        override_education_level:
+          type: string
+          enum: [high_school, college, graduate, professional]
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Transcription:
+      type: object
+      required: [id, lecture_id, full_text, language, overall_confidence_score]
+      properties:
+        id:
+          type: integer
+        lecture_id:
+          type: integer
+        full_text:
+          type: string
+          description: Complete transcribed text
+        language:
+          type: string
+          description: Language code (e.g., 'en', 'es')
+        whisper_model:
+          type: string
+          example: whisper-1
+        overall_confidence_score:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          nullable: true
+        low_confidence_segments:
+          type: array
+          items:
+            type: object
+            properties:
+              start_ms:
+                type: integer
+              end_ms:
+                type: integer
+              confidence:
+                type: number
+                format: float
+              text:
+                type: string
+              reason:
+                type: string
+                enum: [background_noise, unclear_speech, accent, technical_issue]
+        processing_time_ms:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    Concept:
+      type: object
+      required: [term, definition, importance]
+      properties:
+        term:
+          type: string
+          description: Concept name (e.g., "Derivative")
+        definition:
+          type: string
+          description: Plain-language definition
+        importance:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Importance score (0-1)
+        example:
+          type: string
+          nullable: true
+
+    OutlineNode:
+      type: object
+      required: [heading]
+      properties:
+        heading:
+          type: string
+        subheadings:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineNode'
+
+    Summary:
+      type: object
+      required: [id, lecture_id, summary_text, concepts, outline]
+      properties:
+        id:
+          type: integer
+        lecture_id:
+          type: integer
+        summary_text:
+          type: string
+          description: 2-3 paragraph summary (~20% of original transcript)
+        concepts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Concept'
+        outline:
+          $ref: '#/components/schemas/OutlineNode'
+        cerebras_model:
+          type: string
+          example: gpt-oss-120b
+        summary_confidence_score:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          nullable: true
+        processing_time_ms:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    ProcessingJob:
+      type: object
+      required: [id, lecture_id, stage, status]
+      properties:
+        id:
+          type: integer
+        lecture_id:
+          type: integer
+        stage:
+          type: string
+          enum: [uploading, transcribing, summarizing]
+        status:
+          type: string
+          enum: [pending, processing, completed, failed, retrying]
+        progress_percentage:
+          type: integer
+          minimum: 0
+          maximum: 100
+        estimated_completion_seconds:
+          type: integer
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        retry_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Note:
+      type: object
+      required: [id, lecture]
+      properties:
+        id:
+          type: integer
+        lecture:
+          $ref: '#/components/schemas/Lecture'
+        transcription:
+          $ref: '#/components/schemas/Transcription'
+          nullable: true
+        summary:
+          $ref: '#/components/schemas/Summary'
+          nullable: true
+
+    LectureSharing:
+      type: object
+      required: [id, lecture_id, shared_by_user_id, shared_with_email, status]
+      properties:
+        id:
+          type: integer
+        lecture_id:
+          type: integer
+        shared_by_user_id:
+          type: integer
+        shared_with_email:
+          type: string
+          format: email
+        access_level:
+          type: string
+          enum: [view, comment]
+        status:
+          type: string
+          enum: [pending, accepted, revoked]
+        created_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: string
+          format: date-time
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+
+  responses:
+    AuthError:
+      description: Authentication failed (invalid or missing token)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: AUTH_ERROR
+            message: Invalid authentication token
+
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    ConflictError:
+      description: Resource conflict (e.g., duplicate email)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    RateLimitError:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: RATE_LIMIT_ERROR
+            message: "Rate limit exceeded. Try again in 60 seconds."
+
+    ServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+security:
+  - BearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerUser
+      summary: Register a new user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, full_name]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                  description: Min 8 characters, must include uppercase, lowercase, number
+                full_name:
+                  type: string
+                education_level:
+                  type: string
+                  enum: [high_school, college, graduate, professional]
+                  default: college
+      responses:
+        201:
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  token:
+                    type: string
+                    description: JWT auth token
+        400:
+          $ref: '#/components/responses/ValidationError'
+        409:
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: loginUser
+      summary: Login and receive authentication token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        200:
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  token:
+                    type: string
+                    description: JWT auth token (valid for 24 hours)
+        401:
+          $ref: '#/components/responses/AuthError'
+
+  /lectures:
+    post:
+      tags: [Lectures]
+      operationId: uploadLecture
+      summary: Upload a new lecture audio file
+      description: |
+        Upload audio file and begin processing pipeline.
+        Supported formats: MP3, WAV, M4A, OGG, FLAC
+        Max file size: 500 MB
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Audio file
+                title:
+                  type: string
+                  description: Optional lecture title
+                course_name:
+                  type: string
+                  description: Optional course name
+                override_education_level:
+                  type: string
+                  enum: [high_school, college, graduate, professional]
+                  description: Optional education level override
+      responses:
+        201:
+          description: Upload initiated (processing in background)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lecture:
+                    $ref: '#/components/schemas/Lecture'
+                  message:
+                    type: string
+                    example: "Upload successful. Transcription starting..."
+        400:
+          $ref: '#/components/responses/ValidationError'
+        401:
+          $ref: '#/components/responses/AuthError'
+        413:
+          description: File too large (>500 MB)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        429:
+          $ref: '#/components/responses/RateLimitError'
+        500:
+          $ref: '#/components/responses/ServerError'
+
+    get:
+      tags: [Lectures]
+      operationId: listLectures
+      summary: List user's lectures
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [uploading, uploaded, transcribing, transcribed, summarizing, complete, failed]
+          description: Filter by processing status
+      responses:
+        200:
+          description: List of user's lectures
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lectures:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Lecture'
+                  pagination:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      limit:
+                        type: integer
+                      offset:
+                        type: integer
+        401:
+          $ref: '#/components/responses/AuthError'
+
+  /lectures/{id}:
+    get:
+      tags: [Lectures]
+      operationId: getLecture
+      summary: Get lecture details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: Lecture details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lecture'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+    delete:
+      tags: [Lectures]
+      operationId: deleteLecture
+      summary: Delete a lecture and associated data
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        204:
+          description: Lecture deleted successfully
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+  /lectures/{id}/transcription:
+    get:
+      tags: [Transcriptions]
+      operationId: getTranscription
+      summary: Get lecture transcription
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: Transcription data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcription'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          description: Transcription not yet available (lecture still transcribing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_READY
+                message: "Transcription in progress. Estimated 5 minutes remaining."
+
+  /lectures/{id}/summary:
+    get:
+      tags: [Summaries]
+      operationId: getSummary
+      summary: Get AI-generated summary and concepts
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: Summary with concepts and outline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          description: Summary not yet available (lecture still processing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /lectures/{id}/job-status:
+    get:
+      tags: [Lectures]
+      operationId: getJobStatus
+      summary: Get current processing job status
+      description: Used for real-time progress updates in UI
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: Current processing job
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingJob'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+  /notes:
+    get:
+      tags: [Notes]
+      operationId: listNotes
+      summary: List user's formatted notes
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Full-text search across summaries
+      responses:
+        200:
+          description: List of notes with summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Note'
+                  pagination:
+                    type: object
+        401:
+          $ref: '#/components/responses/AuthError'
+
+  /notes/{id}:
+    get:
+      tags: [Notes]
+      operationId: getNote
+      summary: Get formatted note with transcription and summary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: Complete formatted note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+  /lectures/{id}/share:
+    post:
+      tags: [Sharing]
+      operationId: shareLecture
+      summary: Share a lecture via email invitation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shared_with_email]
+              properties:
+                shared_with_email:
+                  type: string
+                  format: email
+      responses:
+        201:
+          description: Sharing invitation created and email sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureSharing'
+        400:
+          $ref: '#/components/responses/ValidationError'
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+    get:
+      tags: [Sharing]
+      operationId: getShares
+      summary: List who has access to this lecture
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        200:
+          description: List of sharing records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shares:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LectureSharing'
+        401:
+          $ref: '#/components/responses/AuthError'
+
+  /lectures/{id}/share/{shared_with_email}:
+    delete:
+      tags: [Sharing]
+      operationId: revokeLectureShare
+      summary: Revoke sharing access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: shared_with_email
+          in: path
+          required: true
+          schema: { type: string, format: email }
+      responses:
+        204:
+          description: Sharing revoked
+        401:
+          $ref: '#/components/responses/AuthError'
+        404:
+          $ref: '#/components/responses/NotFoundError'
+
+  /share/{access_token}:
+    get:
+      tags: [Sharing]
+      operationId: getSharedNote
+      summary: Access a shared note via token (public endpoint)
+      security: []
+      parameters:
+        - name: access_token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Shared note (read-only access)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        404:
+          description: Token invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
